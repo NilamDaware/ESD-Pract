@@ -1,0 +1,285 @@
+#include "main.h"
+#include "cmsis_os.h"
+#include "led.h"
+#include <string.h>     // CHANGED
+// Reason:
+// strlen() used for safer UART transmission length
+
+/* Private variables ---------------------------------------------------------*/
+UART_HandleTypeDef huart3;
+
+/* Definitions for defaultTask */
+osThreadId_t defaultTaskHandle;
+
+const osThreadAttr_t defaultTask_attributes = {
+    .name = "defaultTask",
+    .stack_size = 128 * 4,
+    .priority = (osPriority_t) osPriorityNormal,
+};
+
+/* Definitions for myTask02 */
+osThreadId_t myTask02Handle;
+
+const osThreadAttr_t myTask02_attributes = {
+    .name = "myTask02",
+    .stack_size = 128 * 4,
+    .priority = (osPriority_t) osPriorityLow,
+};
+
+/* Definitions for myTask03 */
+osThreadId_t myTask03Handle;
+
+const osThreadAttr_t myTask03_attributes = {
+    .name = "myTask03",
+    .stack_size = 128 * 4,
+    .priority = (osPriority_t) osPriorityLow,
+};
+
+/* Private function prototypes -----------------------------------------------*/
+void SystemClock_Config(void);
+static void MX_GPIO_Init(void);
+static void MX_USART3_UART_Init(void);
+
+void StartDefaultTask(void *argument);
+void StartTask02(void *argument);
+void StartTask03(void *argument);
+
+/**
+* @brief The application entry point.
+* @retval int
+*/
+int main(void)
+{
+    /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
+    HAL_Init();
+
+    /* Configure the system clock */
+    SystemClock_Config();
+
+    /* Initialize all configured peripherals */
+    MX_GPIO_Init();
+    MX_USART3_UART_Init();
+
+    led_init();
+
+    /* ORIGINAL CODE
+       HAL_UART_Transmit(&huart3,(uint8_t*)"start\n",6,100);
+    */
+
+    HAL_UART_Transmit(&huart3,
+                       (uint8_t*)"start\r\n",
+                       strlen("start\r\n"),
+                       HAL_MAX_DELAY);   // CHANGED
+
+    // Reason:
+    // strlen() avoids manual counting mistakes.
+    // \r\n works better for serial terminal.
+
+    HAL_Delay(10);
+
+    /* Init scheduler */
+    osKernelInitialize();
+
+    /* Create the threads */
+    defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+
+    myTask02Handle = osThreadNew(StartTask02, NULL, &myTask02_attributes);
+
+    myTask03Handle = osThreadNew(StartTask03, NULL, &myTask03_attributes);
+
+    /* Start scheduler */
+    osKernelStart();
+
+    /* We should never get here */
+    while (1)
+    {
+    }
+}
+
+/**
+* @brief System Clock Configuration
+* @retval None
+*/
+void SystemClock_Config(void)
+{
+    RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+
+    RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+
+    __HAL_RCC_PWR_CLK_ENABLE();
+
+    __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+
+    RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
+
+    RCC_OscInitStruct.HSIState = RCC_HSI_ON;
+
+    RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+
+    RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
+
+    if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
+    {
+        Error_Handler();
+    }
+
+    RCC_ClkInitStruct.ClockType =
+            RCC_CLOCKTYPE_HCLK |
+            RCC_CLOCKTYPE_SYSCLK |
+            RCC_CLOCKTYPE_PCLK1 |
+            RCC_CLOCKTYPE_PCLK2;
+
+    RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
+
+    RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
+
+    RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
+
+    RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
+
+    if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_0) != HAL_OK)
+    {
+        Error_Handler();
+    }
+}
+
+/**
+* @brief USART3 Initialization Function
+* @param None
+* @retval None
+*/
+static void MX_USART3_UART_Init(void)
+{
+    huart3.Instance = USART3;
+
+    huart3.Init.BaudRate = 9600;
+
+    huart3.Init.WordLength = UART_WORDLENGTH_8B;
+
+    huart3.Init.StopBits = UART_STOPBITS_1;
+
+    huart3.Init.Parity = UART_PARITY_NONE;
+
+    huart3.Init.Mode = UART_MODE_TX_RX;
+
+    huart3.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+
+    huart3.Init.OverSampling = UART_OVERSAMPLING_16;
+
+    if (HAL_UART_Init(&huart3) != HAL_OK)
+    {
+        Error_Handler();
+    }
+}
+
+/**
+* @brief GPIO Initialization Function
+* @param None
+* @retval None
+*/
+static void MX_GPIO_Init(void)
+{
+    /* GPIO Ports Clock Enable */
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+}
+
+/**
+* @brief Function implementing the defaultTask thread.
+* @param argument: Not used
+* @retval None
+*/
+void StartDefaultTask(void *argument)
+{
+    for (;;)
+    {
+        /* ORIGINAL CODE
+           HAL_UART_Transmit(&huart3,(uint8_t*)"AB:Default Task\r\n",17,100);
+        */
+
+        HAL_UART_Transmit(&huart3,
+                           (uint8_t*)"AB:Default Task\r\n",
+                           strlen("AB:Default Task\r\n"),
+                           HAL_MAX_DELAY);   // CHANGED
+
+        led_on(1);
+
+        osDelay(100);
+
+        led_off(1);
+
+        osDelay(100);
+    }
+}
+
+/**
+* @brief Function implementing the myTask02 thread.
+* @param argument: Not used
+* @retval None
+*/
+void StartTask02(void *argument)
+{
+    for (;;)
+    {
+        /* ORIGINAL CODE
+           HAL_UART_Transmit(&huart3,(uint8_t*)"AB:Task2\r\n",10,100);
+        */
+
+        HAL_UART_Transmit(&huart3,
+                           (uint8_t*)"AB:Task2\r\n",
+                           strlen("AB:Task2\r\n"),
+                           HAL_MAX_DELAY);   // CHANGED
+
+        led_on(2);
+
+        osDelay(200);
+
+        led_off(2);
+
+        osDelay(200);
+    }
+}
+
+/**
+* @brief Function implementing the myTask03 thread.
+* @param argument: Not used
+* @retval None
+*/
+void StartTask03(void *argument)
+{
+    for (;;)
+    {
+        /* ORIGINAL CODE
+           HAL_UART_Transmit(&huart3,(uint8_t*)"AB:Task3\r\n",10,100);
+        */
+
+        HAL_UART_Transmit(&huart3,
+                           (uint8_t*)"AB:Task3\r\n",
+                           strlen("AB:Task3\r\n"),
+                           HAL_MAX_DELAY);   // CHANGED
+
+        led_on(3);
+
+        osDelay(400);
+
+        led_off(3);
+
+        osDelay(400);
+    }
+}
+
+void Error_Handler(void)
+{
+    __disable_irq();
+
+    while (1)
+    {
+    }
+}
+
+#ifdef USE_FULL_ASSERT
+
+void assert_failed(uint8_t *file, uint32_t line)
+{
+}
+
+#endif /* USE_FULL_ASSERT */

@@ -1,0 +1,188 @@
+#include "main.h"
+
+/* Private function prototypes -----------------------------------------------*/
+void SystemClock_Config(void);
+
+/**
+* @brief The application entry point.
+* @retval int
+*/
+int main(void)
+{
+    // PIN PB1 is TIM3 CH4 PWM connected to DC Motor.
+
+    uint16_t chdat = 0;   // CHANGED
+    // Reason:
+    // chdat was not initialized in your code.
+    // PWM value must start from a known value.
+
+    /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
+    HAL_Init();
+
+    /* Configure the system clock */
+    SystemClock_Config();
+
+    /* Enable clocks */
+    RCC->AHB1ENR |= (1 << 1);   // GPIOB clock enable
+    RCC->APB1ENR |= (1 << 1);   // TIM3 clock enable
+
+    /* Configure PB1 as alternate function */
+    /* ORIGINAL CODE
+       GPIOB->MODER |= (2 << 2);
+    */
+    GPIOB->MODER &= ~(3 << 2);  // CHANGED
+    GPIOB->MODER |=  (2 << 2);
+    // Reason:
+    // It is better to clear the two mode bits first, then set alternate function mode.
+
+    /* ORIGINAL CODE
+       GPIOB->AFR[0] |= (2 << 4);
+    */
+    GPIOB->AFR[0] &= ~(0xF << 4); // CHANGED
+    GPIOB->AFR[0] |=  (2 << 4);
+    // Reason:
+    // PB1 uses AFR[0] bits 7:4.
+    // Clearing first avoids leftover values.
+
+    /* TIM3 configuration for PWM on CH4 */
+
+    /* ORIGINAL CODE
+       TIM3->PSC = 16;
+    */
+    TIM3->PSC = 16 - 1;   // CHANGED
+    // Reason:
+    // Prescaler counts from 0.
+    // 16-1 gives exact divide by 16.
+
+    /* ORIGINAL CODE
+       TIM3->ARR = 1000;
+    */
+    TIM3->ARR = 1000 - 1; // CHANGED
+    // Reason:
+    // ARR also counts from 0.
+    // 1000-1 gives 1000 counts.
+
+    TIM3->CR1 |= (1 << 7); // ARPE bit set for update
+
+    /* Generate update event so PSC and ARR load properly */
+    TIM3->EGR |= (1 << 0); // UG bit
+
+    /* Channel 4 as PWM output */
+    /* ORIGINAL CODE
+       TIM3->CCMR2 &= ~(3 << 8 );
+    */
+    TIM3->CCMR2 &= ~(3 << 8);   // CHANGED
+    // Reason:
+    // CC4S bits must be cleared to select output mode.
+
+    /* ORIGINAL CODE
+       TIM3->CCMR2 |= (1 << 11 ) | (3 << 13);
+    */
+    TIM3->CCMR2 &= ~(7 << 12);  // CHANGED
+    TIM3->CCMR2 |= (1 << 11) | (6 << 12); // CHANGED
+    // Reason:
+    // Bit 11 = preload enable for channel 4.
+    // PWM mode 1 for CH4 is OC4M = 110, so use (6 << 12).
+    // Your original (3 << 13) was not the correct PWM mode bits.
+
+    TIM3->CCER |= (1 << 12); // Channel 4 enable
+
+    TIM3->CCR4 = 0; // start from zero duty cycle   // CHANGED
+    // Reason:
+    // Better to start PWM from 0 before ramping.
+
+    TIM3->CR1 |= (1 << 0); // TIM3 run
+
+    /* Infinite loop */
+    while (1)
+    {
+        while (chdat < 1000)
+        {
+            TIM3->CCR4 = chdat;
+            chdat += 50;
+
+            HAL_Delay(2000);
+        }
+
+        while (chdat > 50)
+        {
+            TIM3->CCR4 = chdat;
+            chdat -= 50;
+
+            HAL_Delay(2000);
+        }
+    }
+}
+
+/**
+* @brief System Clock Configuration
+* @retval None
+*/
+void SystemClock_Config(void)
+{
+    RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+    RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+
+    /** Configure the main internal regulator output voltage */
+    __HAL_RCC_PWR_CLK_ENABLE();
+    __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
+
+    /** Initializes the RCC Oscillators according to the specified parameters
+    * in the RCC_OscInitTypeDef structure.
+    */
+    RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
+    RCC_OscInitStruct.HSIState = RCC_HSI_ON;
+    RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+    RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
+
+    if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
+    {
+        Error_Handler();
+    }
+
+    /** Initializes the CPU, AHB and APB buses clocks */
+    RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK
+                                | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
+    RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
+    RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
+    RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
+    RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
+
+    if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_0) != HAL_OK)
+    {
+        Error_Handler();
+    }
+}
+
+/* USER CODE BEGIN 4 */
+/* USER CODE END 4 */
+
+/**
+* @brief This function is executed in case of error occurrence.
+* @retval None
+*/
+void Error_Handler(void)
+{
+    /* USER CODE BEGIN Error_Handler_Debug */
+    __disable_irq();
+    while (1)
+    {
+    }
+    /* USER CODE END Error_Handler_Debug */
+}
+
+#ifdef USE_FULL_ASSERT
+/**
+* @brief Reports the name of the source file and the source line number
+* where the assert_param error has occurred.
+* @param file: pointer to the source file name
+* @param line: assert_param error line source number
+* @retval None
+*/
+void assert_failed(uint8_t *file, uint32_t line)
+{
+    /* USER CODE BEGIN 6 */
+    /* User can add his own implementation to report the file name and line number */
+    /* USER CODE END 6 */
+}
+#endif /* USE_FULL_ASSERT */
